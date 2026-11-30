@@ -30,15 +30,11 @@ import java.util.Map;
 
 public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot {
 
-    // Подписи четырёх кнопок под полем ввода.
-    // Плюс в "＋ Добавить" - широкий текстовый символ (не эмодзи), чтобы он был виден на тёмном фоне.
     private static final String BUTTON_TODAY = "📅 Сегодня";
     private static final String BUTTON_LIST = "📋 Все привычки";
     private static final String BUTTON_ADD = "＋ Добавить";
     private static final String BUTTON_CATEGORY = "📁 Категории";
 
-    // Нажатие кнопки приходит боту как обычный текст с подписью кнопки.
-    // Эта таблица говорит, какой команде соответствует каждая подпись.
     private static final Map<String, String> BUTTON_COMMANDS = Map.of(
             BUTTON_TODAY, "/today",
             BUTTON_LIST, "/list",
@@ -77,7 +73,6 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
         }
     }
 
-    /** Список команд, который открывается кнопкой «Меню» рядом с полем ввода. */
     private void setCommandMenu() {
         List<BotCommand> commands = List.of(
                 command("start", "Начать работу"),
@@ -93,17 +88,14 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
         try {
             client.execute(SetMyCommands.builder().commands(commands).build());
         } catch (TelegramApiException e) {
-            // Меню команд - украшение: если не задалось, бот всё равно работает
             System.out.println("Не удалось задать меню команд: " + e.getMessage());
         }
     }
 
-    /** Одна команда меню: имя (без слэша) и короткое описание. */
     private static BotCommand command(String name, String description) {
         return BotCommand.builder().command(name).description(description).build();
     }
 
-    /** Четыре кнопки под полем ввода: две строки по две кнопки. */
     private static ReplyKeyboardMarkup buildBottomMenu() {
         return ReplyKeyboardMarkup.builder()
                 .keyboard(List.of(
@@ -126,7 +118,6 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
         long chatId = update.getMessage().getChatId();
         String text = update.getMessage().getText();
 
-        // Если нажата кнопка под полем ввода, подменяем её подпись на команду
         String command = BUTTON_COMMANDS.get(text);
         if (command != null) {
             text = command;
@@ -134,8 +125,6 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
 
         BotReply reply = handler.handle(chatId, text);
 
-        // У сообщения может быть только один набор кнопок: если есть кнопки под сообщением,
-        // отправляем их, иначе прикладываем кнопки под полем ввода, чтобы они были всегда
         ReplyKeyboard keyboard = reply.buttons().isEmpty() ? bottomMenu : inlineKeyboard(reply);
 
         SendMessage message = SendMessage.builder()
@@ -150,9 +139,7 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
         }
     }
 
-    /** Нажата кнопка под сообщением: меняем это же сообщение на новое содержимое. */
     private void onButtonPressed(CallbackQuery query) {
-        // Подтверждаем Telegram, что нажатие кнопки получено
         try {
             client.execute(AnswerCallbackQuery.builder().callbackQueryId(query.getId()).build());
         } catch (TelegramApiException e) {
@@ -174,18 +161,15 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
                 .chatId(chatId)
                 .messageId(pressed.getMessageId())
                 .text(reply.text())
-                // Если кнопок нет, поле не указываем: Telegram уберёт старые кнопки
                 .replyMarkup(reply.buttons().isEmpty() ? null : inlineKeyboard(reply))
                 .build();
         try {
             client.execute(edit);
         } catch (TelegramApiException e) {
-            // Например, "message is not modified", если новый текст не отличается от старого
             System.out.println("Не удалось изменить сообщение: " + e.getMessage());
         }
     }
 
-    /** Превращает кнопки из ответа обработчика в кнопки Telegram под сообщением. */
     private static InlineKeyboardMarkup inlineKeyboard(BotReply reply) {
         List<InlineKeyboardRow> rows = new ArrayList<>();
         for (List<BotReply.Button> line : reply.buttons()) {
