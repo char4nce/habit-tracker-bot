@@ -16,7 +16,6 @@ public class HabitCommandHandler {
     private static final String COMMANDS =
             "/add, /list, /done, /skip, /today, /category, /stats, /delete, /cancel";
 
-    // Данные кнопок под сообщениями. Если после двоеточия идёт число, это номер привычки в базе
     private static final String DONE_PREFIX = "done:";   // "✅ название": отметить выполнение
     private static final String SKIP_MENU = "skip";      // "⏭ Пропустить": открыть выбор привычки
     private static final String SKIP_PREFIX = "skip:";   // "⏭ название": пропустить эту привычку
@@ -32,7 +31,6 @@ public class HabitCommandHandler {
     private static final String VIEW_ALL = "all";
     private static final String NO_CATEGORY = "Без категории";
 
-    // Добавление привычки
     private static final String COUNT_PREFIX = "cnt:";          // "1".."5": сколько раз в день 
     private static final String ADD_CAT_PREFIX = "addcat:";     // выбор категории
     private static final String ADD_CAT_NONE = "none";          // "Без категории"
@@ -76,7 +74,6 @@ public class HabitCommandHandler {
             if (input.startsWith("/")) {
                 ctx.state = State.IDLE;
                 String command = normalizeCommand(input);
-                // Экраны с кнопками под сообщением; остальные ответы обычным текстом
                 if (command.equals("/today")) {
                     return today(chatId);
                 }
@@ -99,11 +96,6 @@ public class HabitCommandHandler {
         }
     }
 
-    /**
-     Нажатие кнопки под сообщением. Возвращает новое содержимое того же сообщения:
-     бот не шлёт новое, а меняет старое на месте.
-     Возвращает null, если нажатие нужно проигнорировать.
-     */
     public BotReply handleButton(Long chatId, String data) {
         UserContext ctx = getContext(chatId);
 
@@ -157,7 +149,6 @@ public class HabitCommandHandler {
         }
     }
 
-    /** Ответ на ввод, когда бот ждёт от пользователя следующий шаг диалога. */
     private BotReply handleDialog(Long chatId, UserContext ctx, String input) {
         switch (ctx.state) {
             case ADD_TITLE: return onAddTitle(ctx, input);
@@ -206,11 +197,6 @@ public class HabitCommandHandler {
         }
     }
 
-    /**
-     * Экран "Все привычки": название и категория каждой привычки, внизу кнопки "Добавить" и "Удалить".
-     *
-     * @param note короткая пометка внизу или null
-     */
     private BotReply listScreen(Long chatId, String note) {
         List<Habit> habits = repository.getAllHabits(chatId);
 
@@ -234,7 +220,6 @@ public class HabitCommandHandler {
         return new BotReply(sb.toString(), List.of(line));
     }
 
-    /** Нажали "🗑 Удалить": выбор привычки кнопкой. Подтверждения нет. */
     private BotReply deleteMenu(Long chatId) {
         List<Habit> habits = repository.getAllHabits(chatId);
         if (habits.isEmpty()) return listScreen(chatId, null);
@@ -248,12 +233,10 @@ public class HabitCommandHandler {
         return new BotReply("Какую привычку удалить?", rows);
     }
 
-    /** Выбрали привычку для удаления: удаляем сразу и показываем обновлённый список. */
     private BotReply onDeleteButton(Long chatId, String habitIdText) {
         String note = null;
         try {
             Habit habit = repository.getHabit(chatId, Long.parseLong(habitIdText));
-            // Если привычки уже нет (кнопку нажали повторно), просто покажем список
             if (habit != null) {
                 repository.removeHabit(chatId, habit.getId());
                 note = "🗑 «" + habit.getTitle() + "» удалена";
@@ -264,7 +247,6 @@ public class HabitCommandHandler {
         return listScreen(chatId, note);
     }
 
-    /** Экран "Сегодня": статус каждой привычки, счёт выполненных, кнопки "✅" для невыполненных и ряд "Пропустить / Статистика". */
     private BotReply today(Long chatId) {
         List<Habit> habits = repository.getAllHabits(chatId);
         if (habits.isEmpty()) return BotReply.of("Список пуст. Добавьте привычку через /add");
@@ -291,7 +273,6 @@ public class HabitCommandHandler {
         return new BotReply(sb.toString(), rows);
     }
 
-    /** Значок статуса привычки для строки в списке. */
     private String statusIcon(Habit h) {
         if (h.isCompleted()) return "✅";
         if (h.isSkipped()) return "❌";
@@ -299,7 +280,6 @@ public class HabitCommandHandler {
         return "⬜";
     }
 
-    /** Раскладывает кнопки по строкам: в каждой строке не больше perRow кнопок. */
     private List<List<Button>> inRows(List<Button> buttons, int perRow) {
         List<List<Button>> rows = new ArrayList<>();
         for (int i = 0; i < buttons.size(); i += perRow) {
@@ -308,11 +288,9 @@ public class HabitCommandHandler {
         return rows;
     }
 
-    /** Добавляет отметку выполнения привычке. Если привычки нет или цель уже выполнена, ничего не делает. */
     private void markDone(Long chatId, String habitIdText) {
         try {
             Habit habit = repository.getHabit(chatId, Long.parseLong(habitIdText));
-            // Если привычку уже удалили или цель выполнена (старая кнопка), ничего не добавляем
             if (habit != null && !habit.isCompleted()) {
                 habit.increaseCount();
                 repository.updateHabit(habit);
@@ -322,13 +300,11 @@ public class HabitCommandHandler {
         }
     }
 
-    /** Нажали "✅ название" на экране "Сегодня": добавляем отметку и показываем экран заново. */
     private BotReply onDoneButton(Long chatId, String habitIdText) {
         markDone(chatId, habitIdText);
         return today(chatId);
     }
 
-    /** Нажали "⏭ Пропустить": выбор привычки кнопкой. Выполненные и уже пропущенные в списке не показываются. */
     private BotReply skipMenu(Long chatId) {
         List<Habit> habits = repository.getAllHabits(chatId);
         if (habits.isEmpty()) return today(chatId);
@@ -348,11 +324,9 @@ public class HabitCommandHandler {
         return new BotReply(text, rows);
     }
 
-    /** Выбрали привычку для пропуска: отмечаем её и возвращаемся на экран "Сегодня". */
     private BotReply onSkipButton(Long chatId, String habitIdText) {
         try {
             Habit habit = repository.getHabit(chatId, Long.parseLong(habitIdText));
-            // Выполненную привычку пропускать не нужно
             if (habit != null && !habit.isCompleted()) {
                 habit.skip();
                 repository.updateHabit(habit);
@@ -363,7 +337,6 @@ public class HabitCommandHandler {
         return today(chatId);
     }
 
-    /** Экран "Статистика": итоги дня и кнопка возврата к плану. */
     private BotReply statsScreen(Long chatId) {
         List<Habit> habits = repository.getAllHabits(chatId);
         if (habits.isEmpty()) return BotReply.of("Список пуст. Нет данных для статистики.");
@@ -456,13 +429,11 @@ public class HabitCommandHandler {
         return "Ошибка: привычка не найдена.";
     }
 
-    /** Начало добавления: просим название (его пишут текстом). */
     private BotReply startAdd(UserContext ctx) {
         ctx.state = State.ADD_TITLE;
         return BotReply.of("Как назовём привычку?");
     }
 
-    /** Ввели название: дальше выбираем, сколько раз в день. */
     private BotReply onAddTitle(UserContext ctx, String input) {
         if (input.length() > MAX_TITLE_LENGTH) {
             return BotReply.of("Название слишком длинное (не больше " + MAX_TITLE_LENGTH + " символов). Как назовём привычку?");
@@ -472,7 +443,6 @@ public class HabitCommandHandler {
         return countPrompt("Сколько раз в день выполнять?");
     }
 
-    /** Вопрос о количестве раз в день: кнопки 1-5 и "✖ Отмена". */
     private BotReply countPrompt(String text) {
         List<Button> numbers = new ArrayList<>();
         for (int n = 1; n <= 5; n++) {
@@ -481,7 +451,6 @@ public class HabitCommandHandler {
         return new BotReply(text, List.of(numbers, List.of(new Button("✖ Отмена", ADD_CANCEL))));
     }
 
-    /** Нажали кнопку с числом. */
     private BotReply onCountButton(Long chatId, UserContext ctx, String numberText) {
         if (ctx.state != State.ADD_COUNT) return null;   // кнопка из закрытого шага: игнорируем
         try {
@@ -493,7 +462,6 @@ public class HabitCommandHandler {
         return null;
     }
 
-    /** Вместо кнопки число написали текстом: принимаем, если оно разумное. */
     private BotReply onAddCountTyped(Long chatId, UserContext ctx, String input) {
         try {
             int count = Integer.parseInt(input);
@@ -510,7 +478,6 @@ public class HabitCommandHandler {
         return categoryPrompt(chatId, ctx);
     }
 
-    /** Выбор категории: уже существующие, "Без категории" и "✏️ Новая", внизу "✖ Отмена". */
     private BotReply categoryPrompt(Long chatId, UserContext ctx) {
         ctx.offeredCategories.clear();
         for (List<Habit> group : groupByCategory(repository.getAllHabits(chatId))) {
@@ -518,7 +485,6 @@ public class HabitCommandHandler {
             if (!name.equalsIgnoreCase(NO_CATEGORY)) ctx.offeredCategories.add(name);
         }
 
-        // В данных кнопки - номер категории в этом списке, а не название 
         List<Button> buttons = new ArrayList<>();
         for (int i = 0; i < ctx.offeredCategories.size(); i++) {
             buttons.add(new Button(ctx.offeredCategories.get(i), ADD_CAT_PREFIX + i));
@@ -531,7 +497,6 @@ public class HabitCommandHandler {
         return new BotReply("Выбери категорию:", rows);
     }
 
-    /** Нажали кнопку на шаге выбора категории. */
     private BotReply onAddCategoryButton(Long chatId, UserContext ctx, String choice) {
         if (ctx.state != State.ADD_CATEGORY) return null;   // кнопка из закрытого шага: игнорируем
 
@@ -553,7 +518,6 @@ public class HabitCommandHandler {
         return null;
     }
 
-    /** Вместо кнопки категорию написали текстом (или нажали "✏️ Новая" и ввели название). */
     private BotReply onAddCategoryTyped(Long chatId, UserContext ctx, String input) {
         if (input.length() > MAX_CATEGORY_LENGTH) {
             return new BotReply("Название категории слишком длинное (не больше " + MAX_CATEGORY_LENGTH
@@ -562,7 +526,6 @@ public class HabitCommandHandler {
         return finishAdd(chatId, ctx, input.equals("-") ? "" : input);
     }
 
-    /** Все данные собраны: сохраняем привычку и показываем итог. */
     private BotReply finishAdd(Long chatId, UserContext ctx, String category) {
         Habit habit = new Habit(ctx.pendingTitle, ctx.pendingCount, category);
         repository.addHabit(chatId, habit);
@@ -573,7 +536,6 @@ public class HabitCommandHandler {
         return new BotReply(text, List.of(List.of(new Button("📅 К плану на сегодня", TODAY))));
     }
 
-    /** Отмена добавления. Повторное нажатие (когда добавления уже нет) игнорируем. */
     private BotReply onAddCancel(UserContext ctx) {
         boolean adding = ctx.state == State.ADD_TITLE || ctx.state == State.ADD_COUNT
                 || ctx.state == State.ADD_CATEGORY || ctx.state == State.ADD_NEW_CATEGORY;
@@ -582,7 +544,6 @@ public class HabitCommandHandler {
         return BotReply.of("Добавление отменено.");
     }
 
-    /** "1 раз в день", "2 раза в день", "5 раз в день" - с правильным склонением. */
     private String timesPerDay(int n) {
         int last = n % 10;
         int lastTwo = n % 100;
@@ -597,14 +558,12 @@ public class HabitCommandHandler {
         return n + " " + word + " в день";
     }
 
-    /** Экран "Категории": кнопка на каждую категорию с числом привычек и кнопка "Все привычки". */
     private BotReply categoriesScreen(Long chatId) {
         List<Habit> habits = repository.getAllHabits(chatId);
         if (habits.isEmpty()) return listScreen(chatId, null);
 
         List<Button> buttons = new ArrayList<>();
         for (List<Habit> group : groupByCategory(habits)) {
-            // В данных кнопки - номер первой привычки категории, а не её название
             buttons.add(new Button(group.get(0).getCategory() + " · " + group.size(), CAT_PREFIX + group.get(0).getId()));
         }
         List<List<Button>> rows = inRows(buttons, 2);
@@ -612,7 +571,6 @@ public class HabitCommandHandler {
         return new BotReply("📁 Категории\nВыбери, что показать:", rows);
     }
 
-    /**Привычки по категориям: в порядке появления, "Без категории" в конце. */
     private List<List<Habit>> groupByCategory(List<Habit> habits) {
         Map<String, List<Habit>> groups = new LinkedHashMap<>();
         List<Habit> withoutCategory = new ArrayList<>();
@@ -628,11 +586,6 @@ public class HabitCommandHandler {
         return result;
     }
 
-    /**
-     * Открыта одна категория (или "Все привычки"): привычки с отметкой и кнопки "✅" для невыполненных.
-     *
-     * @param view "all" или номер привычки из нужной категории
-     */
     private BotReply categoryView(Long chatId, String view) {
         List<Habit> habits = repository.getAllHabits(chatId);
         String title;
@@ -648,7 +601,6 @@ public class HabitCommandHandler {
             } catch (NumberFormatException ignored) {
                 // Непонятные данные кнопки: покажем список категорий
             }
-            // Привычку удалили или категорию переименовали: список категорий уже другой
             if (sample == null) return categoriesScreen(chatId);
             title = sample.getCategory();
             for (Habit h : habits) {
@@ -671,7 +623,6 @@ public class HabitCommandHandler {
         return new BotReply(sb.toString(), rows);
     }
 
-    /** Нажали "✅ название" внутри категории: добавляем отметку и остаёмся в этой же категории. */
     private BotReply onCategoryDoneButton(Long chatId, String data) {
         int colon = data.indexOf(':');
         if (colon < 0) return categoriesScreen(chatId);
