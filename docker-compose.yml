@@ -3,13 +3,18 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: habitbot
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgress
+      POSTGRES_DB: "${POSTGRES_DB:?Set POSTGRES_DB in .env}"
+      POSTGRES_USER: "${POSTGRES_USER:?Set POSTGRES_USER in .env}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1
+          -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+          -X -w -v ON_ERROR_STOP=1 -c 'SELECT 1' > /dev/null || exit 1
       interval: 5s
       timeout: 3s
       retries: 10
@@ -23,7 +28,7 @@ services:
     environment:
       BOT_TYPE: telegram
       BOT_TOKEN: "${BOT_TOKEN:?Set BOT_TOKEN in .env}"
-      DB_URL: "jdbc:postgresql://db:5432/habitbot?user=postgres&password=postgress"
+      DB_URL: "jdbc:postgresql://db:5432/${POSTGRES_DB}?user=${POSTGRES_USER}&password=${POSTGRES_PASSWORD}"
 
 volumes:
   pgdata:
