@@ -1,13 +1,16 @@
 package com.habitbot.bot;
 
 import com.habitbot.repository.PostgresHabitRepository;
+import com.habitbot.repository.PostgresStreakRepository;
 import com.habitbot.service.BotReply;
 import com.habitbot.service.HabitCommandHandler;
+import com.habitbot.service.StreakService;
 import org.hibernate.SessionFactory;
 import org.telegram.telegrambots.longpolling.TelegramBotsLongPollingApplication;
 import org.telegram.telegrambots.longpolling.util.DefaultLongPollingUpdateConsumer;
 import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
 import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
+import org.telegram.telegrambots.meta.api.methods.GetMe;
 import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
@@ -45,6 +48,7 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
     private final TelegramClient client;
     private final HabitCommandHandler handler;
     private final ReplyKeyboardMarkup bottomMenu = buildBottomMenu();
+    private volatile String botUsername;
 
     public TelegramBot(SessionFactory sessionFactory) {
         this.token = System.getenv("BOT_TOKEN");
@@ -54,7 +58,8 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
         }
         this.client = new OkHttpTelegramClient(token);
         PostgresHabitRepository repository = new PostgresHabitRepository(sessionFactory);
-        this.handler = new HabitCommandHandler(repository);
+        PostgresStreakRepository streakRepository = new PostgresStreakRepository(sessionFactory);
+        this.handler = new HabitCommandHandler(repository, new StreakService(streakRepository));
     }
 
     @Override
@@ -84,6 +89,8 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
                 command("category", "Привычки по категориям"),
                 command("stats", "Статистика за день"),
                 command("delete", "Удалить привычку"),
+                command("new_shared", "Создать совместную привычку"),
+                command("join", "Вступить в совместную привычку"),
                 command("cancel", "Отменить действие"));
         try {
             client.execute(SetMyCommands.builder().commands(commands).build());
@@ -115,15 +122,29 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
         if (!update.hasMessage() || !update.getMessage().hasText()) {
             return;
         }
-        long chatId = update.getMessage().getChatId();
-        String text = update.getMessage().getText();
+        var incoming = update.getMessage();
+        long chatId = incoming.getChatId();
+        String text = incoming.getText();
+        if (!isCommandForThisBot(text)) {
+            return;
+        }
 
         String command = BUTTON_COMMANDS.get(text);
         if (command != null) {
             text = command;
         }
 
-        BotReply reply = handler.handle(chatId, text);
+        var sender = incoming.getSenderChat() == null ? incoming.getFrom() : null;
+        BotReply reply;
+        if (sender == null) {
+            reply = handler.handle(chatId, text);
+        } else {
+            String username = sender.getUserName();
+            String displayName = username == null || username.isBlank()
+                    ? sender.getFirstName()
+                    : "@" + username;
+            reply = handler.handle(chatId, sender.getId(), displayName, text);
+        }
 
         ReplyKeyboard keyboard = reply.buttons().isEmpty() ? bottomMenu : inlineKeyboard(reply);
 
@@ -137,6 +158,27 @@ public class TelegramBot extends DefaultLongPollingUpdateConsumer implements Bot
         } catch (TelegramApiException e) {
             System.out.println("Не удалось отправить сообщение: " + e.getMessage());
         }
+    }
+
+        private boolean isCommandForThisBot(String text) {
+        String input = text.stripLeading();
+        if (!input.startsWith("/")) {
+            return true;
+        }
+        String command = input.split("\\s+", 2)[0];
+        int at = command.indexOf('@');
+        if (at < 0) {
+            return true;
+        }
+        if (botUsername == null) {
+            try {
+                botUsername = client.execute(new GetMe()).getUserName();
+            } catch (TelegramApiException e) {
+                System.out.println("Не удалось определить имя бота: " + e.getMessage());
+                return false;
+            }
+        }
+        return command.substring(at + 1).equalsIgnoreCase(botUsername);
     }
 
     private void onButtonPressed(CallbackQuery query) {

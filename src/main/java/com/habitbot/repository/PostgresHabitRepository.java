@@ -18,7 +18,7 @@ public class PostgresHabitRepository implements HabitRepository {
     public List<Habit> getAllHabits(Long chatId) {
         try (Session session = sessionFactory.openSession()) {
             return session.createQuery(
-                    "FROM Habit WHERE chatId = :chatId ORDER BY id ASC", Habit.class)
+                    "FROM Habit WHERE chatId = :chatId AND shared = false ORDER BY id ASC", Habit.class)
                     .setParameter("chatId", chatId)
                     .getResultList();
         } catch (Exception e) {
@@ -60,7 +60,7 @@ public class PostgresHabitRepository implements HabitRepository {
         try (Session session = sessionFactory.openSession()) {
             tx = session.beginTransaction();
             Habit toRemove = session.createQuery(
-                    "FROM Habit WHERE chatId = :chatId AND id = :habitId", Habit.class)
+                    "FROM Habit WHERE chatId = :chatId AND id = :habitId AND shared = false", Habit.class)
                     .setParameter("chatId", chatId)
                     .setParameter("habitId", habitId)
                     .uniqueResult();
@@ -84,7 +84,7 @@ public class PostgresHabitRepository implements HabitRepository {
     public int size(Long chatId) {
         try (Session session = sessionFactory.openSession()) {
             Long count = session.createQuery(
-                    "SELECT COUNT(h) FROM Habit h WHERE h.chatId = :chatId", Long.class)
+                    "SELECT COUNT(h) FROM Habit h WHERE h.chatId = :chatId AND h.shared = false", Long.class)
                     .setParameter("chatId", chatId)
                     .uniqueResult();
             return count != null ? count.intValue() : 0;
@@ -98,7 +98,7 @@ public class PostgresHabitRepository implements HabitRepository {
     public Habit getHabit(Long chatId, Long habitId) {
         try (Session session = sessionFactory.openSession()) {
             return session.createQuery(
-                    "FROM Habit WHERE chatId = :chatId AND id = :habitId", Habit.class)
+                    "FROM Habit WHERE chatId = :chatId AND id = :habitId AND shared = false", Habit.class)
                     .setParameter("chatId", chatId)
                     .setParameter("habitId", habitId)
                     .uniqueResult();
