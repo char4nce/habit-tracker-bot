@@ -34,7 +34,17 @@ public class Habit {
     @Column(name = "reminder_time")
     private String reminderTime = "";
 
-    // Пустой конструктор для Hibernate
+    @Column(name = "is_shared", nullable = false, columnDefinition = "boolean default false")
+    private boolean shared = false;
+
+    public boolean isShared() {
+        return shared;
+    }
+
+    public void setShared(boolean newShared) {
+        shared = newShared;
+    }
+
     protected Habit() {
     }
 
