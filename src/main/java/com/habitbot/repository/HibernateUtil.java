@@ -1,6 +1,7 @@
 package com.habitbot.repository;
-
+import com.habitbot.model.HabitCompletion;
 import com.habitbot.model.Habit;
+import com.habitbot.model.HabitParticipant;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 
@@ -15,8 +16,10 @@ public class HibernateUtil {
 
             cfg.setProperty("hibernate.hbm2ddl.auto", "update");
             cfg.setProperty("hibernate.show_sql", "false");
-
+            
+            cfg.addAnnotatedClass(HabitParticipant.class);
             cfg.addAnnotatedClass(Habit.class);
+            cfg.addAnnotatedClass(HabitCompletion.class);
             return cfg.buildSessionFactory();
         } catch (Throwable ex) {
             throw new RuntimeException("Ошибка инициализации Hibernate: " + ex, ex);
