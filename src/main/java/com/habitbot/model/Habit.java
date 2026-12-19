@@ -1,5 +1,5 @@
 package com.habitbot.model;
-
+import java.time.LocalDate;
 import jakarta.persistence.*;
 
 /**
@@ -30,6 +30,30 @@ public class Habit {
     private String categoryName;
 
     private boolean skipped;
+
+    @Column(name = "streak", nullable = false, columnDefinition = "integer default 0")
+    private int streak = 0;
+    
+    @Column(name = "last_streak_date")
+    private LocalDate lastStreakDate;
+
+    public int getStreak() {
+        return streak;
+    }
+    public LocalDate getLastStreakDate() {
+        return lastStreakDate;
+    }
+    public void incrementStreak(LocalDate date) {
+        streak++;
+        lastStreakDate = date;
+    }
+    public void startStreak(LocalDate date) {
+        streak = 1;
+        lastStreakDate = date;
+    }
+    public void resetStreak() {
+        streak = 0;
+    }
 
     @Column(name = "reminder_time")
     private String reminderTime = "";
