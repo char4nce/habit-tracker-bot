@@ -8,13 +8,16 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class HabitCommandHandler {
 
     private static final String COMMANDS =
-            "/add, /list, /done, /skip, /today, /category, /stats, /delete, /cancel, /new_shared, /join";
+            "/add, /list, /done, /skip, /today, /category, /stats, /delete, /cancel";
+    private static final String GROUP_COMMANDS =
+            "/new_shared <название>, /join <id>, /done_shared <id>, /list, /streaks";
 
     private static final String DONE_PREFIX = "done:";   // "✅ название": отметить выполнение
     private static final String SKIP_MENU = "skip";      // "⏭ Пропустить": открыть выбор привычки
@@ -73,19 +76,22 @@ public class HabitCommandHandler {
     }
 
     public BotReply handle(Long chatId, String text) {
-        return handle(chatId, null, null, text);
+        return handle(chatId, null, null, text, false);
     }
 
-    public BotReply handle(Long chatId, Long userId, String displayName, String text) {
+    public BotReply handle(Long chatId, Long userId, String displayName, String text, boolean groupChat) {
         String input = text.trim();
+        if (groupChat) {
+            return input.startsWith("/") ? handleGroupCommand(chatId, userId, displayName, input) : null;
+        }
+        if (input.startsWith("/") && isSharedCommand(normalizeCommand(input))) {
+            return BotReply.of("Совместные привычки доступны только в групповых чатах.");
+        }
         UserContext ctx = getContext(chatId);
 
         synchronized (ctx) {
             if (input.startsWith("/")) {
                 String command = normalizeCommand(input);
-                if (command.equals("/new_shared") || command.equals("/join")) {
-                    return handleSharedCommand(chatId, userId, displayName, command, input);
-                }
                 ctx.state = State.IDLE;
                 if (command.equals("/today")) {
                     return today(chatId);
@@ -109,9 +115,41 @@ public class HabitCommandHandler {
         }
     }
 
+    private boolean isSharedCommand(String command) {
+        return command.equals("/new_shared") || command.equals("/join")
+                || command.equals("/done_shared") || command.equals("/streaks");
+    }
+
+    private BotReply handleGroupCommand(Long chatId, Long userId, String displayName, String input) {
+        String command = normalizeCommand(input);
+        if (command.equals("/start") || command.equals("/help")) {
+            return BotReply.of("В группе доступны только совместные привычки.\nКоманды: " + GROUP_COMMANDS);
+        }
+        if (command.equals("/list") || command.equals("/streaks")) {
+            if (streakService == null) {
+                return BotReply.of("Сервис совместных привычек недоступен.");
+            }
+            try {
+                String summary = command.equals("/list")
+                        ? streakService.getSharedHabits(chatId) : streakService.getStreaks(chatId);
+                return BotReply.of(summary);
+            } catch (RuntimeException e) {
+                System.err.println("Не удалось получить совместные привычки: " + e.getMessage());
+                return BotReply.of("Ошибка БД при получении совместных привычек.");
+            }
+        }
+        if (isSharedCommand(command)) {
+            return handleSharedCommand(chatId, userId, displayName, command, input);
+        }
+        return BotReply.of("В группе доступны только совместные привычки.\nКоманды: " + GROUP_COMMANDS);
+    }
+
     private BotReply handleSharedCommand(Long chatId, Long userId, String displayName,
                                          String command, String input) {
-        if (streakService == null || userId == null) {
+        if (streakService == null) {
+            return BotReply.of("Сервис совместных привычек недоступен.");
+        }
+        if (userId == null) {
             return BotReply.of("Отправь команду в Telegram от своего имени.");
         }
 
@@ -134,12 +172,20 @@ public class HabitCommandHandler {
         try {
             habitId = Long.parseLong(argument);
         } catch (NumberFormatException e) {
-            return BotReply.of("Использование: /join <id>");
+            return BotReply.of("Использование: " + command + " <id>");
         }
         if (habitId <= 0) {
-            return BotReply.of("Использование: /join <id>");
+            return BotReply.of("Использование: " + command + " <id>");
         }
-        return BotReply.of(streakService.joinHabit(chatId, habitId, userId, displayName));
+        try {
+            String reply = command.equals("/done_shared")
+                    ? streakService.markCompleted(chatId, habitId, userId, displayName)
+                    : streakService.joinHabit(chatId, habitId, userId, displayName);
+            return BotReply.of(reply);
+        } catch (RuntimeException e) {
+            System.err.println("Ошибка совместной команды: " + e.getMessage());
+            return BotReply.of("Ошибка БД при выполнении команды.");
+        }
     }
 
     public BotReply handleButton(Long chatId, String data) {
@@ -220,7 +266,7 @@ public class HabitCommandHandler {
     }
 
     private String normalizeCommand(String input) {
-        String command = input.split("\\s+")[0].toLowerCase();
+        String command = input.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
         int at = command.indexOf('@');
         if (at > 0) {
             command = command.substring(0, at);
